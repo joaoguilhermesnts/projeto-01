@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoPins — Mapa Interativo com Fotos</title>
+
+  <!-- Leaflet CSS (unpkg com fallback para cdnjs) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+    onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';"
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Leaflet JS e scripts da aplicação em ordem garantida com defer -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+    defer
+    onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.defer=true;document.head.appendChild(s);"
+  ></script>
+  <script src="db.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Backdrop mobile para fechar a barra lateral -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Barra lateral de pins salvos -->
+    <aside id="sidebar" class="sidebar" aria-label="Lista de locais salvos">
+      <header class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 21s-7-6.2-7-11.5a7 7 0 1 1 14 0C19 14.8 12 21 12 21z" />
+              <circle cx="12" cy="9.5" r="2.5" />
+            </svg>
+          </div>
+          <div>
+            <h1>GeoPins</h1>
+            <p class="brand-subtitle">Mapa interativo &amp; fotos</p>
+          </div>
+        </div>
+        <div class="sidebar-header-actions">
+          <span id="pins-count" class="badge" title="Total de pins salvos">0</span>
+          <button
+            id="btn-close-sidebar"
+            class="icon-btn mobile-only"
+            type="button"
+            aria-label="Fechar painel lateral"
+          >
+            ✕
+          </button>
+        </div>
+      </header>
+
+      <!-- Busca e filtro -->
+      <section class="sidebar-filters" aria-label="Filtros de busca">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Buscar por título ou descrição..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="filter-row">
+          <select id="category-filter" aria-label="Filtrar por categoria">
+            <option value="all">Todas as categorias</option>
+            <option value="turismo">Turismo</option>
+            <option value="gastronomia">Gastronomia</option>
+            <option value="natureza">Natureza</option>
+            <option value="trabalho">Trabalho</option>
+            <option value="alerta">Alerta / Aviso</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Lista de pins -->
+      <div id="pins-list" class="pins-list" role="list">
+        <!-- Renderizado dinamicamente via JS -->
+      </div>
+
+      <footer class="sidebar-footer">
+        <span class="storage-hint">Salvo localmente no navegador (IndexedDB)</span>
+      </footer>
+    </aside>
+
+    <!-- Área principal do mapa -->
+    <main class="map-wrapper">
+      <!-- Barra de ferramentas flutuante -->
+      <header class="toolbar" role="toolbar" aria-label="Ferramentas do mapa">
+        <button
+          id="btn-toggle-sidebar"
+          class="tool-btn mobile-only"
+          type="button"
+          title="Abrir lista de pins"
+          aria-label="Abrir lista de pins"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+          <span>Locais</span>
+        </button>
+
+        <button
+          id="btn-add-mode"
+          class="tool-btn tool-btn-primary"
+          type="button"
+          aria-pressed="false"
+          title="Clique para ativar o modo de marcação no mapa"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 21s-7-6.2-7-11.5a7 7 0 1 1 14 0C19 14.8 12 21 12 21z" />
+            <line x1="12" y1="7" x2="12" y2="12" />
+            <line x1="9.5" y1="9.5" x2="14.5" y2="9.5" />
+          </svg>
+          <span>Adicionar Pin</span>
+        </button>
+
+        <button
+          id="btn-locate"
+          class="tool-btn"
+          type="button"
+          title="Ir para minha localização atual"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            <circle cx="12" cy="12" r="7" />
+          </svg>
+          <span class="hide-sm">Minha localização</span>
+        </button>
+
+        <button
+          id="btn-fit-all"
+          class="tool-btn"
+          type="button"
+          title="Enquadrar todos os pins no mapa"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 3 21 3 21 9" />
+            <polyline points="9 21 3 21 3 15" />
+            <line x1="21" y1="3" x2="14" y2="10" />
+            <line x1="3" y1="21" x2="10" y2="14" />
+          </svg>
+          <span class="hide-sm">Ver todos</span>
+        </button>
+
+        <button
+          id="btn-clear-all"
+          class="tool-btn tool-btn-danger"
+          type="button"
+          title="Remover todos os pins salvos"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6M14 11v6" />
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+          </svg>
+          <span class="hide-sm">Limpar tudo</span>
+        </button>
+      </header>
+
+      <!-- Banner de instrução do modo adicionar pin -->
+      <div id="add-mode-banner" class="add-mode-banner hidden" role="status" aria-live="polite">
+        <span class="pulse-dot"></span>
+        <span>Clique em qualquer ponto do mapa para posicionar o novo pin</span>
+        <button id="btn-cancel-add-mode" class="banner-cancel-btn" type="button">Cancelar</button>
+      </div>
+
+      <!-- Container do Mapa Leaflet -->
+      <div id="map" class="map-container" aria-label="Mapa interativo"></div>
+    </main>
+  </div>
+
+  <!-- Modal de cadastro / edição de pin -->
+  <div id="pin-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="pin-modal-title">Novo Pin</h2>
+        <button id="btn-close-pin-modal" class="icon-btn" type="button" aria-label="Fechar janela">✕</button>
+      </div>
+
+      <form id="pin-form" class="pin-form" novalidate>
+        <input type="hidden" id="pin-id" />
+
+        <div class="coords-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 21s-7-6.2-7-11.5a7 7 0 1 1 14 0C19 14.8 12 21 12 21z" />
+            <circle cx="12" cy="9.5" r="2.5" />
+          </svg>
+          <span>Coordenadas: <strong id="pin-coords-display">0.00000, 0.00000</strong></span>
+          <input type="hidden" id="pin-lat" />
+          <input type="hidden" id="pin-lng" />
+        </div>
+
+        <div class="form-group">
+          <label for="pin-title">Título do local <span class="required">*</span></label>
+          <input
+            id="pin-title"
+            type="text"
+            maxlength="80"
+            placeholder="Ex.: Mirante da Serra, Café Central..."
+            required
+          />
+          <span id="pin-title-error" class="field-error hidden">Informe um título para o local.</span>
+        </div>
+
+        <div class="form-group">
+          <label for="pin-category">Categoria e cor do marcador</label>
+          <div id="category-options" class="category-options" role="radiogroup" aria-label="Categoria do marcador">
+            <!-- Opções geradas/sincronizadas com JS -->
+            <label class="cat-chip">
+              <input type="radio" name="pin-category" value="turismo" checked />
+              <span class="cat-dot" style="--dot-color: #2563eb"></span>
+              <span>Turismo</span>
+            </label>
+            <label class="cat-chip">
+              <input type="radio" name="pin-category" value="gastronomia" />
+              <span class="cat-dot" style="--dot-color: #ea580c"></span>
+              <span>Gastronomia</span>
+            </label>
+            <label class="cat-chip">
+              <input type="radio" name="pin-category" value="natureza" />
+              <span class="cat-dot" style="--dot-color: #16a34a"></span>
+              <span>Natureza</span>
+            </label>
+            <label class="cat-chip">
+              <input type="radio" name="pin-category" value="trabalho" />
+              <span class="cat-dot" style="--dot-color: #7c3aed"></span>
+              <span>Trabalho</span>
+            </label>
+            <label class="cat-chip">
+              <input type="radio" name="pin-category" value="alerta" />
+              <span class="cat-dot" style="--dot-color: #dc2626"></span>
+              <span>Alerta</span>
+            </label>
+            <label class="cat-chip">
+              <input type="radio" name="pin-category" value="outro" />
+              <span class="cat-dot" style="--dot-color: #475569"></span>
+              <span>Outro</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="pin-description">Descrição / observações</label>
+          <textarea
+            id="pin-description"
+            rows="3"
+            maxlength="500"
+            placeholder="Descreva o que há nesse local, horários, dicas..."
+          ></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Foto do local</label>
+          <div class="photo-upload-area" id="photo-upload-area">
+            <!-- Input padrão (galeria / arquivos) -->
+            <input
+              id="pin-photo-input"
+              type="file"
+              accept="image/*"
+              class="sr-only"
+            />
+            <!-- Input com captura direta para câmera em dispositivos móveis -->
+            <input
+              id="pin-camera-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="sr-only"
+            />
+
+            <div id="photo-dropzone" class="photo-dropzone">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <circle cx="8.5" cy="10.5" r="1.5" />
+                <path d="M21 15l-5-5L5 19" />
+              </svg>
+              <p>Escolha uma imagem do local (JPG, PNG, WebP até 10 MB)</p>
+              <div class="photo-buttons">
+                <button id="btn-choose-photo" type="button" class="btn btn-secondary btn-sm">
+                  Selecionar arquivo
+                </button>
+                <button id="btn-capture-photo" type="button" class="btn btn-secondary btn-sm">
+                  Usar câmera
+                </button>
+              </div>
+            </div>
+
+            <div id="photo-preview-wrapper" class="photo-preview-wrapper hidden">
+              <img id="photo-preview-img" src="" alt="Pré-visualização da foto do local" />
+              <div class="photo-preview-meta">
+                <span id="photo-preview-name" class="photo-preview-name"></span>
+                <button id="btn-remove-photo" type="button" class="btn btn-danger-outline btn-xs">
+                  Remover foto
+                </button>
+              </div>
+            </div>
+          </div>
+          <span id="pin-photo-error" class="field-error hidden"></span>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-delete-in-modal" type="button" class="btn btn-danger-outline hidden">
+            Excluir pin
+          </button>
+          <div class="modal-footer-right">
+            <button id="btn-cancel-pin" type="button" class="btn btn-ghost">Cancelar</button>
+            <button id="btn-save-pin" type="submit" class="btn btn-primary">Salvar Pin</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de foto ampliada -->
+  <div id="photo-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+    <div class="photo-lightbox">
+      <button id="btn-close-photo-modal" class="lightbox-close" type="button" aria-label="Fechar foto ampliada">✕</button>
+      <img id="photo-modal-img" src="" alt="Foto ampliada do local" />
+      <div class="photo-lightbox-caption">
+        <h3 id="photo-modal-title"></h3>
+        <p id="photo-modal-desc"></p>
+        <small id="photo-modal-meta"></small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmação -->
+  <div id="confirm-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title">Confirmar ação</h2>
+        <button id="btn-close-confirm" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="confirm-body">
+        <p id="confirm-modal-message">Tem certeza que deseja continuar?</p>
+      </div>
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button id="btn-confirm-cancel" type="button" class="btn btn-ghost">Cancelar</button>
+          <button id="btn-confirm-ok" type="button" class="btn btn-danger">Confirmar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Container de notificações -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+</body>
+</html>
